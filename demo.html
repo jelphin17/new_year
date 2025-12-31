@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>New Year 2026 Countdown</title>
+
+<script src="https://unpkg.com/gsap@3/dist/gsap.min.js"></script>
+<script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+    font-family:system-ui,sans-serif;
+    background:radial-gradient(circle at top,#ffd1dc,#fff 60%);
+    overflow-x:hidden;
+}
+section{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    padding:2rem;
+}
+.hidden{display:none}
+
+h1{font-size:clamp(2.5rem,6vw,4rem)}
+.big{
+    font-size:clamp(4rem,12vw,9rem);
+    background:linear-gradient(45deg,#ff6b6b,#4ecdc4);
+    -webkit-background-clip:text;
+    color:transparent;
+}
+
+.timer{
+    display:flex;
+    gap:1.2rem;
+    margin-top:2rem;
+    justify-content:center;
+    flex-wrap:wrap;
+}
+.unit{
+    background:rgba(255,255,255,.6);
+    padding:1rem 1.5rem;
+    border-radius:15px;
+}
+.unit span{
+    font-size:2.2rem;
+    font-weight:700;
+    display:block;
+}
+
+.cards{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:1.2rem;
+    margin-top:2rem;
+}
+.card{
+    background:rgba(255,255,255,.65);
+    padding:1.3rem;
+    border-radius:20px;
+}
+
+button{
+    margin-top:2rem;
+    padding:1rem 2.5rem;
+    border-radius:30px;
+    border:none;
+    background:linear-gradient(45deg,#ff6b6b,#4ecdc4);
+    color:#fff;
+    font-size:1.1rem;
+    cursor:pointer;
+}
+
+canvas{
+    position:fixed;
+    inset:0;
+    z-index:-5;
+}
+</style>
+</head>
+
+<body>
+
+<audio id="bgAudio" src="newyear.mp3" preload="auto"></audio>
+
+<section id="countdown">
+    <div>
+        <h1>2026 is Coming</h1>
+        <div class="timer">
+            <div class="unit"><span id="d">00</span>Days</div>
+            <div class="unit"><span id="h">00</span>Hours</div>
+            <div class="unit"><span id="m">00</span>Min</div>
+            <div class="unit"><span id="s">00</span>Sec</div>
+        </div>
+        <p>Tap once to enable sound 🔊</p>
+    </div>
+</section>
+
+<section id="reveal" class="hidden"><h1 class="big">2026</h1></section>
+<section id="welcome" class="hidden"><div><h1>Welcome 2026 🎉</h1><p>A fresh beginning full of hope.</p></div></section>
+<section id="wishes" class="hidden">
+    <div>
+        <h1>New Year Wishes</h1>
+        <div class="cards">
+            <div class="card">Hope</div>
+            <div class="card">Health</div>
+            <div class="card">Success</div>
+            <div class="card">Happiness</div>
+        </div>
+    </div>
+</section>
+<section id="goals" class="hidden"><div><h1>Goals</h1><p>Dream big in 2026.</p></div></section>
+<section id="memories" class="hidden"><div><h1>Memories</h1><p>Grateful for 2025.</p></div></section>
+<section id="celebrations" class="hidden"><div><h1>Celebrations 🎆</h1></div></section>
+<section id="thankyou" class="hidden"><div><h1>Thank You ❤️</h1></div></section>
+<section id="share" class="hidden">
+    <div>
+        <h1>Share the Joy</h1>
+        <button onclick="share()">Share</button>
+    </div>
+</section>
+
+<script>
+/* ================= PERFORMANCE ================= */
+const lowEnd = navigator.hardwareConcurrency <= 4 || innerWidth < 768;
+
+/* ================= THREE FIREWORKS ================= */
+let scene=new THREE.Scene(),
+camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,1,1000),
+renderer=new THREE.WebGLRenderer({alpha:true,powerPreference:"low-power"}),
+fireworks=[],lastSec;
+
+camera.position.z=300;
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(lowEnd?1:Math.min(devicePixelRatio,1.5));
+document.body.appendChild(renderer.domElement);
+
+function firework(){
+    const count=lowEnd?60:120;
+    const g=new THREE.BufferGeometry();
+    const p=[];
+    for(let i=0;i<count;i++)p.push((Math.random()-.5)*40,(Math.random()-.5)*40,(Math.random()-.5)*40);
+    g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+    const m=new THREE.PointsMaterial({color:new THREE.Color(`hsl(${Math.random()*360},100%,70%)`),size:3,transparent:true});
+    const pts=new THREE.Points(g,m);
+    pts.position.set((Math.random()-.5)*400,(Math.random()-.5)*200,0);
+    scene.add(pts);
+    fireworks.push({pts,life:1});
+}
+
+(function animate(){
+    requestAnimationFrame(animate);
+    fireworks.forEach((f,i)=>{
+        f.pts.scale.multiplyScalar(1.05);
+        f.life-=0.03;
+        f.pts.material.opacity=f.life;
+        if(f.life<=0){scene.remove(f.pts);fireworks.splice(i,1)}
+    });
+    renderer.render(scene,camera);
+})();
+
+/* ================= REAL TIME COUNTDOWN ================= */
+const target = new Date("January 1, 2026 00:00:00").getTime();
+const audio=document.getElementById("bgAudio");
+
+document.body.addEventListener("click",()=>audio.play().then(()=>audio.pause()),{once:true});
+
+function tick(){
+    const now=Date.now();
+    const diff=target-now;
+
+    if(diff<=0){midnight();return}
+
+    const d=Math.floor(diff/86400000),
+          h=Math.floor(diff/3600000)%24,
+          m=Math.floor(diff/60000)%60,
+          s=Math.floor(diff/1000)%60;
+
+    dEl.textContent=String(d).padStart(2,"0");
+    hEl.textContent=String(h).padStart(2,"0");
+    mEl.textContent=String(m).padStart(2,"0");
+    sEl.textContent=String(s).padStart(2,"0");
+
+    if(lastSec!==s){
+        firework();
+        if(s<=10){firework();firework()}
+        lastSec=s;
+    }
+    setTimeout(tick,1000);
+}
+
+const dEl=d,hEl=h,mEl=m,sEl=s;
+tick();
+
+/* ================= MIDNIGHT ================= */
+function midnight(){
+    gsap.to("#countdown",{opacity:0,scale:.85,duration:.6,onComplete:()=>{
+        countdown.classList.add("hidden");
+        startJourney();
+        fadeAudio();
+    }});
+}
+
+function fadeAudio(){
+    audio.volume=0;
+    audio.play();
+    gsap.to(audio,{volume:.6,duration:4});
+}
+
+/* ================= FASTER JOURNEY ================= */
+const pages=["reveal","welcome","wishes","goals","memories","celebrations","thankyou","share"];
+function startJourney(){
+    let delay=0;
+    pages.forEach(id=>{
+        const el=document.getElementById(id);
+        el.classList.remove("hidden");
+        gsap.from(el,{opacity:0,y:40,duration:.6,delay});
+        delay+=2; // 🔥 FAST
+    });
+}
+
+/* ================= SHARE ================= */
+function share(){
+    navigator.share?.({
+        title:"Happy New Year 2026",
+        text:"Wishing you happiness in 2026 🎉",
+        url:location.href
+    });
+}
+</script>
+
+</body>
+</html>
